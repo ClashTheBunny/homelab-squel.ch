@@ -1,0 +1,41 @@
+when:
+  - event: [pull_request, push, manual]
+    branch:
+      - ${CI_REPO_DEFAULT_BRANCH}
+
+steps:
+  lint-yaml:
+    image: registry.scrun.ch/clashthebunny/debian-toolbox:trixie
+    commands:
+      - yamllint .
+    depends_on: []
+
+  syntax-checks:
+    image: registry.scrun.ch/clashthebunny/debian-toolbox:trixie
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    commands:
+      - |
+        set -eu
+        for script in scripts/* bootstrap/*/apply.sh; do
+          [ -f "$script" ] || continue
+          shebang="$(head -n 1 "$script")"
+          case "$shebang" in
+            *python*)
+              python3 -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"), filename=sys.argv[1])' "$script"
+              ;;
+            *sh*)
+              sh -n "$script"
+              ;;
+          esac
+        done
+        jq empty renovate.json5
+    depends_on: []
+
+  unit-tests:
+    image: registry.scrun.ch/clashthebunny/debian-toolbox:trixie
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    commands:
+      - python3 -m unittest discover -s test -p "test_*.py" -v
+    depends_on: []
